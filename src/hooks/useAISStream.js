@@ -7,7 +7,9 @@ const API_KEY = import.meta.env.VITE_AIS_API_KEY;
 
 const SHIP_TTL     = 5 * 60 * 1000; // remove ship after 5 min of silence
 const MAX_TRACK_PTS = 500;
-const MOVE_DEBOUNCE = 600; // ms after pan/zoom stops before reconnect
+const MOVE_DEBOUNCE = 600; // ms after pan/zoom stops before resubscribe
+const RETRY_MIN     = 3000;  // reconnect backoff: 3s → 6s → … → 60s
+const RETRY_MAX     = 60000;
 
 function getBBox(map) {
   const b = map.getBounds();
@@ -51,28 +53,30 @@ export function useAISStream({ mapRef }) {
 
     // --- WebSocket ---
 
-    function openWS(bbox) {
-      // Tear down old connection without triggering auto-reconnect
-      const old = wsRef.current;
-      if (old) {
-        old.onclose = null;
-        old.close();
-      }
+    // AISStream rate-limits new connections (429) and handshakes take seconds,
+    // so keep one socket and re-send the subscription when the viewport changes.
+    function subscribe() {
+      const ws = wsRef.current;
+      const map = mapRef.current;
+      if (!map || ws?.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        APIKey:             API_KEY,
+        BoundingBoxes:      [getBBox(map)],
+        FilterMessageTypes: ['PositionReport', 'ShipStaticData'],
+      }));
+    }
 
+    let retryDelay = RETRY_MIN;
+
+    function openWS() {
       const ws = new WebSocket(WS_URL);
       wsRef.current = ws;
 
-      ws.onopen = () => {
-        if (ws !== wsRef.current) return;
-        ws.send(JSON.stringify({
-          APIKey:             API_KEY,
-          BoundingBoxes:      [bbox],
-          FilterMessageTypes: ['PositionReport', 'ShipStaticData'],
-        }));
-      };
+      ws.onopen = subscribe;
 
       ws.onmessage = async (evt) => {
         if (cancelled) return;
+        retryDelay = RETRY_MIN;
         const text = evt.data instanceof Blob ? await evt.data.text() : evt.data;
         let data;
         try { data = JSON.parse(text); } catch { return; }
@@ -131,19 +135,16 @@ export function useAISStream({ mapRef }) {
       ws.onerror = () => {};
       ws.onclose = () => {
         if (cancelled) return;
-        setTimeout(() => {
-          const map = mapRef.current;
-          if (map) openWS(getBBox(map));
-        }, 3000);
+        setTimeout(() => { if (!cancelled) openWS(); }, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, RETRY_MAX);
       };
     }
 
     // Connect once map is ready
     function tryConnect() {
       if (cancelled) return;
-      const map = mapRef.current;
-      if (!map) { setTimeout(tryConnect, 200); return; }
-      openWS(getBBox(map));
+      if (!mapRef.current) { setTimeout(tryConnect, 200); return; }
+      openWS();
     }
     tryConnect();
 
@@ -166,15 +167,12 @@ export function useAISStream({ mapRef }) {
       source.setData(buildGeoJSON(shipsRef.current));
     }, 250);
 
-    // --- Reconnect on pan/zoom ---
+    // --- Resubscribe on pan/zoom ---
 
     let moveTimer;
     function onMoveEnd() {
       clearTimeout(moveTimer);
-      moveTimer = setTimeout(() => {
-        const map = mapRef.current;
-        if (map && !cancelled) openWS(getBBox(map));
-      }, MOVE_DEBOUNCE);
+      moveTimer = setTimeout(() => { if (!cancelled) subscribe(); }, MOVE_DEBOUNCE);
     }
 
     function attachMoveListener() {
