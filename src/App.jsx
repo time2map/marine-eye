@@ -27,7 +27,7 @@ export default function App() {
   const [country,  setCountry]        = useState('');
   const [countryStats, setCountryStats] = useState([]);
 
-  const { tracksRef, shipsRef } = useAISStream({ mapRef });
+  const { tracksRef, shipsRef, live } = useAISStream({ mapRef });
 
   // Recompute country stats from live data every 3s
   useEffect(() => {
@@ -76,7 +76,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header />
+      <Header live={live} />
       <div className="map-wrap">
         <MapView
           mapRef={mapRef}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getShipCategory } from '../utils/shipTypes';
 import { mmsiToFlag } from '../utils/midFlags';
 
@@ -47,6 +47,7 @@ export function useAISStream({ mapRef }) {
   const shipsRef  = useRef(new Map());
   const tracksRef = useRef(new Map());
   const wsRef     = useRef(null);
+  const [live, setLive] = useState(false); // false while (re)connecting
 
   useEffect(() => {
     let cancelled = false;
@@ -71,12 +72,14 @@ export function useAISStream({ mapRef }) {
     function openWS() {
       const ws = new WebSocket(WS_URL);
       wsRef.current = ws;
+      setLive(false);
 
       ws.onopen = subscribe;
 
       ws.onmessage = async (evt) => {
         if (cancelled) return;
         retryDelay = RETRY_MIN;
+        setLive(true);
         const text = evt.data instanceof Blob ? await evt.data.text() : evt.data;
         let data;
         try { data = JSON.parse(text); } catch { return; }
@@ -196,5 +199,5 @@ export function useAISStream({ mapRef }) {
     };
   }, [mapRef]);
 
-  return { tracksRef, shipsRef };
+  return { tracksRef, shipsRef, live };
 }

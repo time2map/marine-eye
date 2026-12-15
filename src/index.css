@@ -36,9 +36,35 @@ body { background: var(--bg); color: var(--text); }
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   padding: 0 20px;
   flex-shrink: 0;
   z-index: 10;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d29922;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.status--live { color: var(--text); }
+.status--live .status-dot { background: #3fb950; animation: none; }
+
+@keyframes status-pulse { 50% { opacity: 0.25; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot { animation: none; }
 }
 
 .header-logo {
