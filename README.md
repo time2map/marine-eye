@@ -2,7 +2,7 @@
 
 Real-time vessel tracking on an interactive dark map. Ships stream live from [AISStream.io](https://aisstream.io) and update continuously — click any vessel for details, filter by type, watch tracks accumulate as ships move.
 
-**Live demo → [time2map.github.io/marine-eye](https://time2map.github.io/marine-eye/)**
+**Live demo → [marine-eye.time2map.com](https://marine-eye.time2map.com/)**
 
 ![MarineEye — real-time vessel tracking](docs/screenshot.jpg)
 
